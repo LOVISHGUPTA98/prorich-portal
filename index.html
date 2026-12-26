@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prorich Rate Desk</title>
+<style>
+:root{--navy:#1f3864;--navy2:#2d4f8f;--bg:#f2f5fa;--card:#fff;--line:#d5dbe8;--ok:#1b7a3d;--warn:#b86e00;--bad:#b3261e;--txt:#1d2433;--mut:#5b6578}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 Arial,Helvetica,sans-serif;color:var(--txt);background:var(--bg)}
+button,input,select,textarea{font:inherit}
+button{background:var(--navy);color:#fff;border:0;border-radius:8px;padding:8px 14px;cursor:pointer;box-shadow:0 2px 0 #12244a}
+button:hover{background:var(--navy2)}button:disabled{background:#8c93a3;box-shadow:none;cursor:default}
+button.ghost{background:#fff;color:var(--navy);border:1px solid var(--line);box-shadow:none}
+button.small{padding:4px 10px;font-size:12px}
+input,select,textarea{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff}
+label{display:block;font-size:12px;color:var(--mut);margin:10px 0 3px}
+.hidden{display:none!important}
+#login{max-width:380px;margin:12vh auto;background:var(--card);border-radius:14px;padding:28px;box-shadow:0 6px 24px rgba(31,56,100,.15)}
+#login h1{margin:0 0 4px;color:var(--navy);font-size:22px}#login p{margin:0 0 12px;color:var(--mut)}
+#login button{width:100%;margin-top:16px;padding:10px}
+.err{color:var(--bad);margin-top:10px;min-height:18px}
+#app{display:flex;flex-direction:column;height:100vh}
+header{background:var(--navy);color:#fff;display:flex;align-items:center;gap:12px;padding:10px 16px}
+header b{font-size:16px;flex:1}header span{opacity:.85;font-size:12px}
+header button{background:rgba(255,255,255,.14);box-shadow:none;padding:5px 10px;font-size:12px}
+#body{flex:1;display:flex;min-height:0}
+nav{width:190px;background:#fff;border-right:1px solid var(--line);padding:10px;overflow:auto}
+nav a{display:block;padding:9px 12px;margin-bottom:4px;border-radius:8px;color:var(--navy);cursor:pointer;text-decoration:none}
+nav a:hover{background:var(--bg)}nav a.on{background:var(--navy);color:#fff}
+nav h4{margin:14px 6px 4px;font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.5px}
+main{flex:1;overflow:auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px;box-shadow:0 2px 0 rgba(31,56,100,.06)}
+.card h3{margin:0 0 8px;color:var(--navy)}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1;min-width:140px}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{background:var(--bg);color:var(--navy);font-size:12px}
+.tag{display:inline-block;padding:1px 8px;border-radius:10px;font-size:11px;font-weight:bold}
+.tag.ok{background:#d9f2e1;color:var(--ok)}.tag.warn{background:#ffe9c7;color:var(--warn)}.tag.bad{background:#fbd9d6;color:var(--bad)}.tag.grey{background:#e6e9f0;color:var(--mut)}
+.opt{border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px;background:#fff}
+.opt .t{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.opt .t b{color:var(--navy)}
+.nums{display:flex;gap:18px;flex-wrap:wrap;margin:6px 0}.nums div small{display:block;color:var(--mut)}.nums div b{font-size:15px}
+.mut{color:var(--mut);font-size:12px}
+#chatbox{display:flex;flex-direction:column;height:calc(100vh - 150px)}
+#msgs{flex:1;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px}
+.m{margin:6px 0;padding:8px 11px;border-radius:10px;white-space:pre-wrap;word-wrap:break-word;max-width:85%}
+.m.u{background:#dbe7ff;margin-left:auto}.m.a{background:#f4f6fb;border:1px solid var(--line)}.m.e{background:#fde9c8}
+#chatrow{display:flex;gap:8px;margin-top:8px}#chatrow textarea{height:56px}
+.note{background:#fff8e6;border:1px solid #f0d58a;border-radius:10px;padding:8px 12px;margin-bottom:12px}
+@media(max-width:700px){#body{flex-direction:column}nav{width:auto;display:flex;overflow:auto;border-right:0;border-bottom:1px solid var(--line);padding:6px}nav a{white-space:nowrap}nav h4{display:none}}
+</style>
+</head>
+<body>
+<div id="login">
+  <h1>Prorich Rate Desk</h1>
+  <p>Log in with your email and password.</p>
+  <label for="em">Email</label><input id="em" type="email" autocomplete="username">
+  <label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password">
+  <button id="go">Log in</button>
+  <div class="err" id="lerr"></div>
+</div>
+<div id="app" class="hidden">
+  <header><b>Prorich Rate Desk</b><span id="who"></span><button id="pwbtn">Change password</button><button id="out">Log out</button></header>
+  <div id="body"><nav id="nav"></nav><main id="main"></main></div>
+</div>
+<script src="config.js"></script>
+<script>
+(function () {
+  'use strict';
+  var API = window.PORTAL_API || '';
+  var token = '', me = null, aiOn = false;
+  try { token = sessionStorage.getItem('rd_token') || ''; } catch (e) { token = ''; }
+
+  // ---------- helpers: everything is built with textContent, never innerHTML ----------
+  function $(id) { return document.getElementById(id); }
+  function h(tag, attrs) {
+    var el = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) {
+      if (k === 'class') el.className = attrs[k];
+      else if (k.indexOf('on') === 0) el.addEventListener(k.slice(2), attrs[k]);
+      else if (attrs[k] !== undefined && attrs[k] !== null) el.setAttribute(k, attrs[k]);
+    });
+    for (var i = 2; i < arguments.length; i++) {
+      var c = arguments[i];
+      if (c === null || c === undefined || c === false) continue;
+      if (Array.isArray(c)) c.forEach(function (x) { if (x) el.appendChild(typeof x === 'string' ? document.createTextNode(x) : x); });
+      else el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c)));
+    }
+    return el;
+  }
+  function rs(n) { return (typeof n === 'number' && isFinite(n)) ? 'Rs ' + Math.round(n).toLocaleString('en-IN') : '-'; }
+  function tag(text, kind) { return h('span', { class: 'tag ' + (kind || 'grey') }, text); }
+
+  function call(body) {
+    if (!API) return Promise.resolve({ ok: false, error: 'The portal address is not set. Edit config.js.' });
+    body.portal = true; body.token = token;
+    return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { if (j && j.login) { logoutLocal(); } return j; })
+      .catch(function () { return { ok: false, error: 'Could not reach the server. Check the internet and try again.' }; });
+  }
+  function logoutLocal() {
+    token = ''; me = null;
+    try { sessionStorage.removeItem('rd_token'); } catch (e) { /* nothing */ }
+    $('app').classList.add('hidden'); $('login').classList.remove('hidden');
+  }
+
+  // ---------- login ----------
+  function doLogin() {
+    var b = $('go'); b.disabled = true; $('lerr').textContent = '';
+    token = '';
+    call({ action: 'login', email: $('em').value, password: $('pw').value }).then(function (r) {
+      b.disabled = false;
+      if (!r.ok) { $('lerr').textContent = r.error || 'Could not log in.'; return; }
+      token = r.token; me = r.me; aiOn = !!(r.ai && r.ai.on); $('pw').value = '';
+      try { sessionStorage.setItem('rd_token', token); } catch (e) { /* nothing */ }
+      start();
+    });
+  }
+  $('go').addEventListener('click', doLogin);
+  $('pw').addEventListener('keydown', function (e) { if (e.key === 'Enter') doLogin(); });
+  $('em').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('pw').focus(); });
+  $('out').addEventListener('click', function () { call({ action: 'logout' }).then(logoutLocal); });
+  $('pwbtn').addEventListener('click', function () { show('pw'); });
+
+  // ---------- shell ----------
+  var views = {};
+  function start() {
+    $('login').classList.add('hidden'); $('app').classList.remove('hidden');
+    $('who').textContent = (me.name || me.email) + ' (' + me.role + ')';
+    var nav = $('nav'); nav.textContent = '';
+    var items = [['chat', 'AI chat'], ['quote', 'Quote helper'], ['clients', 'Clients']];
+    nav.appendChild(h('h4', null, 'Daily work'));
+    items.forEach(function (it) { nav.appendChild(h('a', { 'data-v': it[0], onclick: function () { show(it[0]); } }, it[1])); });
+    if (me.role === 'Admin') {
+      nav.appendChild(h('h4', null, 'Admin'));
+      [['users', 'Users'], ['ai', 'AI settings'], ['log', 'Chat log']].forEach(function (it) {
+        nav.appendChild(h('a', { 'data-v': it[0], onclick: function () { show(it[0]); } }, it[1]));
+      });
+    }
+    show('quote');
+  }
+  function show(v) {
+    var links = $('nav').querySelectorAll('a');
+    for (var i = 0; i < links.length; i++) links[i].classList.toggle('on', links[i].getAttribute('data-v') === v);
+    var m = $('main'); m.textContent = '';
+    views[v](m);
+  }
+
+  // ---------- chat ----------
+  var hist = [];
+  views.chat = function (m) {
+    if (!aiOn) {
+      m.appendChild(h('div', { class: 'note' }, 'The AI chat is switched off right now. ' + (me.role === 'Admin' ? 'Switch it on in AI settings.' : 'Ask an admin.')));
+    }
+    var msgs = h('div', { id: 'msgs' });
+    var ta = h('textarea', { maxlength: '1000', placeholder: 'Ask, for example: rice ddgs 44-45 protein for Nashik, client ABIS' });
+    var btn = h('button', null, 'Send');
+    function add(cls, text) { var d = h('div', { class: 'm ' + cls }, text); msgs.appendChild(d); msgs.scrollTop = msgs.scrollHeight; return d; }
+    add('a', 'Hello. Ask me about a plant, a delivery place, a protein or a client. I use the live Rate Desk sheet and cannot send anything. A person decides and sends.');
+    hist.forEach(function (x) { add(x.role === 'user' ? 'u' : 'a', x.text); });
+    function send() {
+      var q = ta.value.trim(); if (!q || btn.disabled) return;
+      ta.value = ''; add('u', q); hist.push({ role: 'user', text: q }); btn.disabled = true;
+      var w = add('a', 'Thinking...');
+      call({ action: 'chat', history: hist }).then(function (r) {
+        btn.disabled = false; if (w.parentNode) w.parentNode.removeChild(w);
+        if (r && r.ok) { hist.push({ role: 'assistant', text: r.text }); add('a', r.text); }
+        else { hist.pop(); add('e', (r && r.error) || 'No answer.'); }
+        ta.focus();
+      });
+    }
+    btn.addEventListener('click', send);
+    ta.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+    m.appendChild(h('div', { id: 'chatbox' }, msgs, h('div', { id: 'chatrow' }, ta, btn),
+      h('div', { class: 'mut' }, 'Your questions and the rate facts used to answer them are sent to the AI provider and are saved in the Chat Log. ',
+        h('a', { href: '#', onclick: function (e) { e.preventDefault(); hist = []; show('chat'); } }, 'Clear chat'))));
+  };
+
+  // ---------- quote helper ----------
+  function flagTag(f) { return f === 'REFUSED' ? tag('REFUSED by client', 'bad') : (f === 'RISK' ? tag('RISK: check', 'warn') : null); }
+  views.quote = function (m) {
+    var place = h('input', { placeholder: 'e.g. sangli, or manchar pune' }), prot = h('input', { placeholder: 'e.g. 44-45 (optional)' }),
+        cli = h('input', { placeholder: 'client name (optional)' }), qty = h('input', { type: 'number', placeholder: 'MT (optional)' });
+    var out = h('div'); var status = h('div', { class: 'mut' });
+    var go = h('button', null, 'Find plants');
+    function run() {
+      if (!place.value.trim()) { out.textContent = ''; out.appendChild(h('div', { class: 'note' }, 'Type the delivery place first.')); return; }
+      go.disabled = true; out.textContent = ''; out.appendChild(h('div', { class: 'mut' }, 'Looking...'));
+      call({ action: 'options', place: place.value, protein: prot.value, client: cli.value, quantity_mt: qty.value === '' ? undefined : Number(qty.value) }).then(function (r) {
+        go.disabled = false; out.textContent = '';
+        if (!r.ok) { out.appendChild(h('div', { class: 'note' }, r.error || 'No answer.')); return; }
+        var d = r.result;
+        (d.advice || []).forEach(function (a) { out.appendChild(h('div', { class: 'note' }, a)); });
+        if (d.client) out.appendChild(h('div', { class: 'mut' }, 'Client on file: ' + d.client.name));
+        (d.options || []).forEach(function (o) { out.appendChild(optCard(o, d)); });
+        if (d.options && d.options.length) out.appendChild(h('div', { class: 'mut' }, d.rules));
+      });
+    }
+    go.addEventListener('click', run);
+    [place, prot, cli, qty].forEach(function (x) { x.addEventListener('keydown', function (e) { if (e.key === 'Enter') run(); }); });
+    m.appendChild(h('div', { class: 'card' }, h('h3', null, 'Quote helper'),
+      h('div', { class: 'row' }, h('div', null, h('label', null, 'Delivery place'), place), h('div', null, h('label', null, 'Protein'), prot),
+        h('div', null, h('label', null, 'Client'), cli), h('div', null, h('label', null, 'Quantity (MT)'), qty)),
+      h('div', { style: 'margin-top:12px' }, go)));
+    m.appendChild(status); m.appendChild(out);
+    call({ action: 'status' }).then(function (r) {
+      if (r.ok && r.result) {
+        var s = r.result;
+        status.textContent = '';
+        status.appendChild(h('div', { style: 'margin-bottom:10px' }, 'Rates: ', s.stale ? tag('STALE: do not quote', 'bad') : tag('FRESH', 'ok'),
+          s.demo_rates ? [' ', tag('DEMO rates', 'bad')] : null, ' loaded ' + (s.loaded_at || '') + ' (' + s.age_hours + ' hours old, version ' + s.version + ')'));
+      } else if (r && r.result && r.result.advice) status.textContent = r.result.advice;
+    });
+  };
+  function optCard(o, d) {
+    var res = h('div', { class: 'mut' });
+    var pr = h('input', { type: 'number', placeholder: 'Price Rs per MT', style: 'max-width:160px;flex:0 0 160px' });
+    var chk = h('button', { class: 'small', style: 'flex:0 0 auto' }, 'Check price');
+    chk.addEventListener('click', function () {
+      call({ action: 'check', place: d.place, plant: String(o.option), price: Number(pr.value), protein: d.protein_wanted === 'not asked' ? '' : d.protein_wanted }).then(function (r) {
+        res.textContent = ''; var x = r.result || {};
+        if (!r.ok) { res.textContent = r.error; return; }
+        var kind = /^OK/.test(x.result) ? 'ok' : (/^NEEDS/.test(x.result) ? 'warn' : 'bad');
+        res.appendChild(tag(x.result, kind));
+      });
+    });
+    return h('div', { class: 'opt' },
+      h('div', { class: 't' }, h('b', null, o.option + '. ' + o.plant), o.protein ? tag('protein ' + o.protein, o.protein_fit === 'meets' ? 'ok' : 'grey') : null,
+        o.protein_fit && o.protein_fit !== 'meets' ? tag(o.protein_fit, 'warn') : null, flagTag(o.client_flag),
+        /^Re-check/.test(o.freight_basis) ? tag('Freight: re-check with Logistics', 'warn') : null),
+      h('div', { class: 'nums' },
+        h('div', null, h('small', null, 'Opening price'), h('b', null, rs(o.opening_price_rs_per_mt))),
+        h('div', null, h('small', null, 'Walk-away (below: MD Sir)'), h('b', null, rs(o.walk_away_rs_per_mt))),
+        h('div', null, h('small', null, 'Hard floor (never below)'), h('b', null, rs(o.hard_floor_rs_per_mt))),
+        h('div', null, h('small', null, 'Landed cost'), h('b', null, rs(o.landed_rs_per_mt))),
+        h('div', null, h('small', null, 'Freight'), h('b', null, rs(o.freight_rs_per_mt)))),
+      h('div', { class: 'mut' }, 'Freight basis: ' + o.freight_basis + (o.trips_from ? ' | trips: ' + o.trips_from : '')),
+      o.plant_note ? h('div', { class: 'mut' }, 'Plant note: ' + o.plant_note) : null,
+      o.client_history ? h('div', { class: 'mut' }, 'Client history: ' + o.client_history) : null,
+      h('div', { class: 'row', style: 'margin-top:8px;align-items:center' }, pr, chk, res));
+  }
+
+  // ---------- clients ----------
+  views.clients = function (m) {
+    var name = h('input', { placeholder: 'Client name (3 letters or more)' }); var out = h('div');
+    var go = h('button', null, 'Search');
+    function run() {
+      out.textContent = ''; go.disabled = true;
+      call({ action: 'client', name: name.value }).then(function (r) {
+        go.disabled = false;
+        if (!r.ok) { out.appendChild(h('div', { class: 'note' }, r.error || 'No answer.')); return; }
+        var d = r.result;
+        if (!d.matches) { out.appendChild(h('div', { class: 'note' }, d.advice)); return; }
+        out.appendChild(h('div', { class: 'mut' }, d.matches + ' match(es). ' + d.note));
+        d.clients.forEach(function (c) {
+          var rows = [['Buys', c.products_bought], ['Protein ordered', c.protein_ordered], ['Plants named by client', c.plants_named_by_client], ['Delivered most', c.plants_delivered_most],
+            ['Refused', c.plants_refused], ['Quality rejections at', c.plants_with_quality_rejections], ['Rejection reasons', c.main_rejection_reasons],
+            ['Trucks sent / rejected', c.trucks_sent + ' / ' + c.trucks_rejected], ['Usual order (MT)', c.usual_order_mt], ['Orders every (days)', c.orders_every_days], ['Last truck', c.last_truck], ['Our notes', c.our_notes]];
+          out.appendChild(h('div', { class: 'card' }, h('h3', null, c.name), h('div', { class: 'mut' }, [c.city, c.state].filter(Boolean).join(', ')),
+            h('table', null, rows.filter(function (r) { return r[1] !== '' && r[1] !== undefined && r[1] !== ' / '; }).map(function (r) { return h('tr', null, h('th', null, r[0]), h('td', null, String(r[1]))); }))));
+        });
+      });
+    }
+    go.addEventListener('click', run); name.addEventListener('keydown', function (e) { if (e.key === 'Enter') run(); });
+    m.appendChild(h('div', { class: 'card' }, h('h3', null, 'Client lookup'), h('div', { class: 'row' }, name, go)));
+    m.appendChild(out);
+  };
+
+  // ---------- own password ----------
+  views.pw = function (m) {
+    var o = h('input', { type: 'password', autocomplete: 'current-password' }), n = h('input', { type: 'password', autocomplete: 'new-password' }), msg = h('div', { class: 'err' });
+    var b = h('button', null, 'Change password');
+    b.addEventListener('click', function () {
+      call({ action: 'password', old: o.value, password: n.value }).then(function (r) { msg.style.color = r.ok ? 'var(--ok)' : 'var(--bad)'; msg.textContent = r.ok ? 'Password changed.' : r.error; if (r.ok) { o.value = ''; n.value = ''; } });
+    });
+    m.appendChild(h('div', { class: 'card', style: 'max-width:420px' }, h('h3', null, 'Change password'), h('label', null, 'Old password'), o, h('label', null, 'New password (10 characters or more)'), n, h('div', { style: 'margin-top:12px' }, b), msg));
+  };
+
+  // ---------- admin: users ----------
+  views.users = function (m) {
+    var list = h('div'); var msg = h('div', { class: 'err' });
+    var em = h('input', { type: 'email' }), nm = h('input'), role = h('select', null, h('option', null, 'User'), h('option', null, 'Admin')),
+        act = h('select', null, h('option', { value: 'yes' }, 'Active'), h('option', { value: 'no' }, 'Disabled')), pw = h('input', { type: 'text', autocomplete: 'off', placeholder: 'leave empty to keep' });
+    function load() {
+      call({ action: 'admin_users' }).then(function (r) {
+        list.textContent = '';
+        if (!r.ok) { list.appendChild(h('div', { class: 'note' }, r.error)); return; }
+        list.appendChild(h('table', null, h('tr', null, ['Email', 'Name', 'Role', 'Status', 'Last login', ''].map(function (x) { return h('th', null, x); })),
+          r.users.map(function (u) {
+            return h('tr', null, h('td', null, u.email), h('td', null, u.name), h('td', null, u.role), h('td', null, u.active ? tag('Active', 'ok') : tag('Disabled', 'bad')), h('td', null, u.last),
+              h('td', null, h('button', { class: 'small ghost', onclick: function () { em.value = u.email; nm.value = u.name; role.value = u.role; act.value = u.active ? 'yes' : 'no'; pw.value = ''; window.scrollTo(0, document.body.scrollHeight); } }, 'Edit')));
+          })));
+      });
+    }
+    var save = h('button', null, 'Save user');
+    save.addEventListener('click', function () {
+      call({ action: 'admin_save_user', email: em.value, name: nm.value, role: role.value, active: act.value === 'yes', password: pw.value }).then(function (r) {
+        msg.style.color = r.ok ? 'var(--ok)' : 'var(--bad)'; msg.textContent = r.ok ? 'Saved.' : r.error; if (r.ok) { pw.value = ''; load(); }
+      });
+    });
+    m.appendChild(h('div', { class: 'card' }, h('h3', null, 'Users'), list));
+    m.appendChild(h('div', { class: 'card', style: 'max-width:620px' }, h('h3', null, 'Add or change a user'),
+      h('div', { class: 'row' }, h('div', null, h('label', null, 'Email'), em), h('div', null, h('label', null, 'Name'), nm)),
+      h('div', { class: 'row' }, h('div', null, h('label', null, 'Role'), role), h('div', null, h('label', null, 'Status'), act), h('div', null, h('label', null, 'New password (10 characters or more)'), pw)),
+      h('div', { class: 'mut', style: 'margin-top:8px' }, 'Give the password to the person yourself. It is stored only as a hash and cannot be read back. Disabling a user logs him out at once.'),
+      h('div', { style: 'margin-top:12px' }, save), msg));
+    load();
+  };
+
+  // ---------- admin: AI settings ----------
+  views.ai = function (m) {
+    var box = h('div');
+    m.appendChild(box);
+    call({ action: 'admin_ai_get' }).then(function (r) {
+      if (!r.ok) { box.appendChild(h('div', { class: 'note' }, r.error)); return; }
+      var s = r.settings, st = r.status || {};
+      var sw = h('select', null, h('option', null, 'OFF'), h('option', null, 'ON')); sw.value = s.sw;
+      var who = h('select', null, h('option', null, 'Everyone with access'), h('option', null, 'Only people in the list below')); who.value = s.who;
+      var model = h('input', { value: s.model }), dayAll = h('input', { type: 'number', value: s.dayAll }), dayOne = h('input', { type: 'number', value: s.dayOne }),
+          tokens = h('input', { type: 'number', value: s.tokens }), budget = h('input', { type: 'number', value: s.budget }), save = h('select', null, h('option', null, 'Yes'), h('option', null, 'No')); save.value = s.save;
+      var msg = h('div', { class: 'err' });
+      var b = h('button', null, 'Save settings');
+      b.addEventListener('click', function () {
+        call({ action: 'admin_ai_set', settings: { sw: sw.value, who: who.value, model: model.value, dayAll: dayAll.value, dayOne: dayOne.value, tokens: tokens.value, budget: budget.value, save: save.value } }).then(function (x) {
+          msg.style.color = x.ok ? 'var(--ok)' : 'var(--bad)'; msg.textContent = x.ok ? 'Saved (' + (x.changed || []).length + ' changed).' : x.error;
+        });
+      });
+      box.appendChild(h('div', { class: 'card' }, h('h3', null, 'Status'),
+        h('table', null, [['API key', r.key_stored ? 'Stored' : 'Not stored (the sheet owner stores it from the sheet menu)'], ['AI chat is', st.on || ''], ['Last connection test', st.test || ''],
+          ['Last error', st.error || ''], ['Warnings', st.warnings || ''], ['Questions today', String(r.today.questions)],
+          ['Tokens this month (in / out)', r.month.tokens_in + ' / ' + r.month.tokens_out], ['Estimated spend this month (Rs)', r.month.spend === null ? 'Prices are not typed in the sheet (AI Control B21, B22)' : r.month.spend.toFixed(2)]]
+          .map(function (x) { return h('tr', null, h('th', null, x[0]), h('td', null, x[1])); }))));
+      box.appendChild(h('div', { class: 'card', style: 'max-width:700px' }, h('h3', null, 'Settings'),
+        h('div', { class: 'row' }, h('div', null, h('label', null, 'Switch'), sw), h('div', null, h('label', null, 'Who can use it'), who)),
+        h('label', null, 'Model'), model,
+        h('div', { class: 'row' }, h('div', null, h('label', null, 'Questions per day, everybody'), dayAll), h('div', null, h('label', null, 'Per person per day'), dayOne), h('div', null, h('label', null, 'Longest answer (tokens)'), tokens)),
+        h('div', { class: 'row' }, h('div', null, h('label', null, 'Monthly budget Rs (0 = no cap)'), budget), h('div', null, h('label', null, 'Save questions in the Chat Log'), save)),
+        h('div', { class: 'mut', style: 'margin-top:8px' }, 'The tools, extra rules, notes, prices and the people list are edited in the Google Sheet (AI Control and AI Notes tabs). The API key is never entered here.'),
+        h('div', { style: 'margin-top:12px' }, b), msg));
+    });
+  };
+
+  // ---------- admin: chat log ----------
+  views.log = function (m) {
+    var box = h('div', { class: 'card' }, h('h3', null, 'Latest questions (100)')); m.appendChild(box);
+    call({ action: 'admin_log' }).then(function (r) {
+      if (!r.ok) { box.appendChild(h('div', { class: 'note' }, r.error)); return; }
+      if (!r.rows.length) { box.appendChild(h('div', { class: 'mut' }, 'No questions yet.')); return; }
+      box.appendChild(h('table', null, h('tr', null, ['Time', 'Who', 'Question', 'Answer', 'Tools', 'Tokens'].map(function (x) { return h('th', null, x); })),
+        r.rows.map(function (x) { return h('tr', null, h('td', null, x.time), h('td', null, x.who), h('td', null, x.question), h('td', null, x.answer), h('td', null, x.tools), h('td', null, x.tin + ' / ' + x.tout)); })));
+    });
+  };
+
+  // ---------- start ----------
+  if (token) {
+    call({ action: 'me' }).then(function (r) {
+      if (r.ok) { me = r.me; aiOn = !!(r.ai && r.ai.on); start(); } else { logoutLocal(); }
+    });
+  }
+})();
+</script>
+</body>
+</html>
